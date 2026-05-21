@@ -61,7 +61,10 @@
     </view>
 
     <view class="section">
-      <view class="section-title">活动时间</view>
+      <view class="time-section-head">
+        <view class="section-title">活动时间</view>
+        <button class="btn-small invite-calendar-entry" bindtap="onInviteCalendarOpen">日历找人</button>
+      </view>
       <radio-group class="radio-group" bindchange="onTimeModeChange">
         <label class="radio-item"><radio value="range" checked="{{timeMode === 'range'}}" /><text>最近几天内</text></label>
         <label class="radio-item"><radio value="fixed" checked="{{timeMode === 'fixed'}}" /><text>固定时间</text></label>

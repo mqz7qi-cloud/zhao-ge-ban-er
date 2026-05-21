@@ -18,6 +18,38 @@ function formatRatingScore(value) {
   return Number.isFinite(number) ? number.toFixed(2) : '暂无'
 }
 
+function buildFixedDateTime(dateText, clockText) {
+  if (!dateText || !clockText) return null
+  const fixedDate = new Date((dateText + ' ' + clockText).replace(/-/g, '/') + ':00')
+  if (!Number.isFinite(fixedDate.getTime())) return null
+  return fixedDate
+}
+
+function normalizeInvitee(user) {
+  const source = user || {}
+  return {
+    id: source.id || '',
+    nickName: source.nickName || '未知用户',
+    avatarUrl: source.avatarUrl || 'https://api.dicebear.com/7.x/avataaars/svg?seed=default',
+    creditScore: Number(source.creditScore || 100),
+    ratingScore: Number(source.ratingScore || 5),
+    ratingText: formatRatingScore(source.ratingScore),
+  }
+}
+
+function mergeInvitees(current, incoming) {
+  const map = {}
+  ;(current || []).forEach((user) => {
+    const normalized = normalizeInvitee(user)
+    if (normalized.id) map[normalized.id] = normalized
+  })
+  ;(incoming || []).forEach((user) => {
+    const normalized = normalizeInvitee(user)
+    if (normalized.id) map[normalized.id] = normalized
+  })
+  return Object.keys(map).map((id) => map[id])
+}
+
 function askUseSmartLocation() {
   return new Promise((resolve) => {
     wx.showModal({
@@ -292,6 +324,57 @@ Page({
   onTimeModeChange(e) { this.setData({ timeMode: e.detail.value }) },
   onTimeRangeInput(e) { this.setData({ timeRange: parseInt(e.detail.value, 10) || 1 }) },
   onFixedTimeClick() { this.setData({ showDateModal: true }) },
+  onInviteCalendarOpen() {
+    if (!ensurePageLogin(this)) return
+    const snapshot = {
+      title: this.data.title || '',
+      category: this.data.category || '',
+      subCategory: this.data.subCategory || '',
+      locationText: this.data.locationText || '',
+      locationCoords: this.data.locationCoords || null,
+      maxCount: this.data.maxCount || 2,
+      timeMode: this.data.timeMode || 'range',
+      fixedTime: this.data.fixedTime || '',
+      selectedDate: this.data.selectedDate || '',
+      selectedClock: this.data.selectedClock || '',
+      selectedInvitees: this.data.selectedInvitees || [],
+    }
+    wx.navigateTo({
+      url: '/pages/invite-calendar/index',
+      success: (res) => {
+        const channel = res.eventChannel
+        if (channel && channel.on) {
+          channel.on('inviteCalendarApply', (payload) => this.applyInviteCalendarSelection(payload || {}))
+        }
+        if (channel && channel.emit) {
+          channel.emit('initInviteCalendar', { snapshot })
+        }
+      },
+    })
+  },
+  applyInviteCalendarSelection(payload) {
+    const selectedDate = payload.selectedDate || ''
+    const selectedClock = payload.selectedClock || '19:00'
+    const fixedDate = buildFixedDateTime(selectedDate, selectedClock)
+    if (!fixedDate || fixedDate.getTime() <= Date.now()) {
+      wx.showToast({ title: '日历返回的时间已过，请重新选择', icon: 'none' })
+      return
+    }
+    const fixedTimeDisplay = selectedDate + ' ' + selectedClock
+    this.setData({
+      timeMode: 'fixed',
+      selectedDate,
+      selectedClock,
+      fixedTime: fixedDate.toISOString(),
+      fixedTimeDisplay,
+      selectedInvitees: mergeInvitees(this.data.selectedInvitees, payload.selectedInvitees || []),
+      'errors.fixedTime': '',
+    })
+    wx.showToast({
+      title: '已应用日期和邀请',
+      icon: 'success',
+    })
+  },
   onDateModalClose() { this.setData({ showDateModal: false }) },
   onDateChange(e) { this.setData({ selectedDate: e.detail.value }) },
   onClockChange(e) { this.setData({ selectedClock: e.detail.value }) },
@@ -302,13 +385,13 @@ Page({
       return
     }
     const localText = this.data.selectedDate + ' ' + this.data.selectedClock
-    const fixedDate = new Date(localText.replace(/-/g, '/') + ':00')
-    const fixedTs = fixedDate.getTime()
-    const nowTs = Date.now()
-    if (!Number.isFinite(fixedTs)) {
+    const fixedDate = buildFixedDateTime(this.data.selectedDate, this.data.selectedClock)
+    if (!fixedDate) {
       wx.showToast({ title: '时间格式不正确', icon: 'none' })
       return
     }
+    const fixedTs = fixedDate.getTime()
+    const nowTs = Date.now()
     if (fixedTs <= nowTs) {
       wx.showToast({ title: '固定时间必须晚于当前时间', icon: 'none' })
       return
@@ -590,4 +673,3 @@ Page({
     })
   },
 })
-

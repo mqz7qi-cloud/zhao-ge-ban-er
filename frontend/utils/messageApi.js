@@ -68,6 +68,14 @@ function rejectInvitation(invitationId) {
   })
 }
 
+function cancelInvitation(invitationId) {
+  return request({
+    url: '/invitations/' + encodeURIComponent(invitationId || '') + '/cancel',
+    method: 'POST',
+    data: {},
+  })
+}
+
 function searchUsers(keyword, options) {
   return request({
     url: '/users/search' + buildQuery({
@@ -85,6 +93,7 @@ module.exports = {
   getSentInvitations,
   acceptInvitation,
   rejectInvitation,
+  cancelInvitation,
   searchUsers,
   normalizeInvitation,
 }

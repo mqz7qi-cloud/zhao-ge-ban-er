@@ -311,6 +311,35 @@ func (s *Server) RejectInvitation(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
+func (s *Server) CancelInvitation(c *gin.Context) {
+	userID := mustUserID(c)
+	invitationID := strings.TrimSpace(c.Param("id"))
+	now := time.Now().UnixMilli()
+
+	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		var invitation model.PostInvitation
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&invitation, "id = ?", invitationID).Error; err != nil {
+			return err
+		}
+		if invitation.InviterID != userID {
+			return errors.New("no permission")
+		}
+		if invitation.Status != model.InvitationStatusPending {
+			return errors.New("invitation already handled")
+		}
+		invitation.Status = model.InvitationStatusCancelled
+		invitation.RespondedAt = now
+		invitation.UpdatedAt = now
+		return tx.Save(&invitation).Error
+	})
+	if err != nil {
+		writeInvitationActionError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
 func writeInvitationActionError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):

@@ -66,6 +66,7 @@
         </view>
         <view class="invitation-actions">
           <button class="invitation-btn invitation-btn--ghost" data-post-id="{{item.postId}}" catchtap="onInvitationDetail">查看详情</button>
+          <button wx:if="{{item.canCancel}}" class="invitation-btn invitation-btn--reject" data-id="{{item.id}}" catchtap="onInvitationCancel" loading="{{invitationActionId === item.id}}">撤回</button>
         </view>
       </view>
     </view>

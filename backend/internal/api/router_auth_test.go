@@ -49,6 +49,7 @@ func openRouterTestDB(t *testing.T) *gorm.DB {
 		&model.CreditLedger{},
 		&model.AdminCase{},
 		&model.UserTag{},
+		&model.UserBehaviorProfile{},
 		&model.FeedExposure{},
 		&model.FeedClick{},
 		&model.PostEmbedding{},
@@ -254,6 +255,236 @@ func TestPostInvitationFlow(t *testing.T) {
 	}
 	if invitation.Status != model.InvitationStatusAccepted || invitation.RespondedAt == 0 {
 		t.Fatalf("invitation should be accepted, got=%+v", invitation)
+	}
+}
+
+func TestCancelInvitationFlow(t *testing.T) {
+	db := openRouterTestDB(t)
+	now := time.Now().UnixMilli()
+	users := []model.User{
+		{ID: "user_cancel_inviter", Platform: "mock", OpenID: "openid_cancel_inviter", Nickname: "cancel_inviter", Role: model.UserRoleUser, CreditScore: 100, RatingScore: 5, CreatedAt: now, UpdatedAt: now},
+		{ID: "user_cancel_invitee", Platform: "mock", OpenID: "openid_cancel_invitee", Nickname: "cancel_invitee", Role: model.UserRoleUser, CreditScore: 100, RatingScore: 5, CreatedAt: now, UpdatedAt: now},
+		{ID: "user_cancel_other", Platform: "mock", OpenID: "openid_cancel_other", Nickname: "cancel_other", Role: model.UserRoleUser, CreditScore: 100, RatingScore: 5, CreatedAt: now, UpdatedAt: now},
+	}
+	if err := db.Create(&users).Error; err != nil {
+		t.Fatalf("create users failed: %v", err)
+	}
+	post := model.Post{
+		ID:           "post_cancel_invite",
+		AuthorID:     "user_cancel_inviter",
+		Title:        "cancel invite post",
+		Category:     "运动",
+		SubCategory:  "羽毛球",
+		TimeMode:     "range",
+		TimeDays:     2,
+		Address:      "test court",
+		MaxCount:     4,
+		CurrentCount: 1,
+		Status:       "open",
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+	invitation := model.PostInvitation{
+		ID:        "invite_cancel_test",
+		PostID:    post.ID,
+		InviterID: "user_cancel_inviter",
+		InviteeID: "user_cancel_invitee",
+		Message:   "一起打球吗？",
+		Status:    model.InvitationStatusPending,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := db.Create(&post).Error; err != nil {
+		t.Fatalf("create post failed: %v", err)
+	}
+	if err := db.Create(&invitation).Error; err != nil {
+		t.Fatalf("create invitation failed: %v", err)
+	}
+
+	router := NewRouter(db)
+	otherReq := httptest.NewRequest(http.MethodPost, "/api/v1/invitations/"+invitation.ID+"/cancel", nil)
+	otherReq.Header.Set("X-User-ID", "user_cancel_other")
+	otherResp := httptest.NewRecorder()
+	router.ServeHTTP(otherResp, otherReq)
+	if otherResp.Code != http.StatusForbidden {
+		t.Fatalf("expected forbidden cancel by non-inviter, got=%d body=%s", otherResp.Code, otherResp.Body.String())
+	}
+
+	cancelReq := httptest.NewRequest(http.MethodPost, "/api/v1/invitations/"+invitation.ID+"/cancel", nil)
+	cancelReq.Header.Set("X-User-ID", "user_cancel_inviter")
+	cancelResp := httptest.NewRecorder()
+	router.ServeHTTP(cancelResp, cancelReq)
+	if cancelResp.Code != http.StatusOK {
+		t.Fatalf("cancel invitation failed, code=%d body=%s", cancelResp.Code, cancelResp.Body.String())
+	}
+	if err := db.First(&invitation, "id = ?", invitation.ID).Error; err != nil {
+		t.Fatalf("reload invitation failed: %v", err)
+	}
+	if invitation.Status != model.InvitationStatusCancelled || invitation.RespondedAt == 0 {
+		t.Fatalf("invitation should be cancelled, got=%+v", invitation)
+	}
+
+	acceptReq := httptest.NewRequest(http.MethodPost, "/api/v1/invitations/"+invitation.ID+"/accept", nil)
+	acceptReq.Header.Set("X-User-ID", "user_cancel_invitee")
+	acceptResp := httptest.NewRecorder()
+	router.ServeHTTP(acceptResp, acceptReq)
+	if acceptResp.Code != http.StatusConflict {
+		t.Fatalf("cancelled invitation should not be accepted, got=%d body=%s", acceptResp.Code, acceptResp.Body.String())
+	}
+}
+
+func TestInviteCalendarHeatmapAndCandidates(t *testing.T) {
+	db := openRouterTestDB(t)
+	now := time.Now().UnixMilli()
+	targetDate := dateOnly(time.Now()).AddDate(0, 0, 1)
+	weekday := int(targetDate.Weekday())
+	if weekday == 0 {
+		weekday = 7
+	}
+	users := []model.User{
+		{ID: "user_invite_calendar_author", Platform: "mock", OpenID: "openid_invite_calendar_author", Nickname: "author", Role: model.UserRoleUser, CreditScore: 100, RatingScore: 5, CreatedAt: now, UpdatedAt: now},
+		{ID: "user_invite_calendar_a", Platform: "mock", OpenID: "openid_invite_calendar_a", Nickname: "alpha", Role: model.UserRoleUser, CreditScore: 98, RatingScore: 4.9, CreatedAt: now, UpdatedAt: now + 30},
+		{ID: "user_invite_calendar_b", Platform: "mock", OpenID: "openid_invite_calendar_b", Nickname: "beta", Role: model.UserRoleUser, CreditScore: 92, RatingScore: 4.6, CreatedAt: now, UpdatedAt: now + 20},
+		{ID: "user_invite_calendar_weak", Platform: "mock", OpenID: "openid_invite_calendar_weak", Nickname: "weak", Role: model.UserRoleUser, CreditScore: 70, RatingScore: 3.8, CreatedAt: now, UpdatedAt: now + 10},
+		{ID: "user_invite_calendar_deleted", Platform: "mock", OpenID: "openid_invite_calendar_deleted", Nickname: "deleted", Role: model.UserRoleUser, CreditScore: 100, RatingScore: 5, DeletedAt: now, CreatedAt: now, UpdatedAt: now},
+		{ID: "user_invite_calendar_admin", Platform: "mock", OpenID: "openid_invite_calendar_admin", Nickname: "admin", Role: model.UserRoleAdmin, CreditScore: 100, RatingScore: 5, CreatedAt: now, UpdatedAt: now},
+	}
+	if err := db.Create(&users).Error; err != nil {
+		t.Fatalf("create users failed: %v", err)
+	}
+	profiles := []model.UserBehaviorProfile{
+		{
+			UserID:                   "user_invite_calendar_a",
+			ActiveWeekdaysJSON:       fmt.Sprintf(`[{"weekday":%d,"weight":0.95}]`, weekday),
+			JoinWeekdaysJSON:         fmt.Sprintf(`[{"weekday":%d,"weight":0.98}]`, weekday),
+			ActivePeriodsJSON:        `[{"period":"evening","weight":0.96}]`,
+			CategoryWeightsJSON:      `{"运动":0.96}`,
+			SubCategoryWeightsJSON:   `{"运动/羽毛球":0.98}`,
+			PreferredLocationsJSON:   `[{"name":"北邮","address":"北京邮电大学沙河校区","lat":40.1574,"lng":116.2878,"weight":0.96}]`,
+			InviteAcceptRate:         0.82,
+			ReliabilityScore:         0.92,
+			ExplorationScore:         0.24,
+			WeeklyActiveScore:        0.86,
+			WeeklyParticipationScore: 0.88,
+			CreatedAt:                now,
+			UpdatedAt:                now,
+		},
+		{
+			UserID:                   "user_invite_calendar_b",
+			ActiveWeekdaysJSON:       fmt.Sprintf(`[{"weekday":%d,"weight":0.82}]`, weekday),
+			JoinWeekdaysJSON:         fmt.Sprintf(`[{"weekday":%d,"weight":0.84}]`, weekday),
+			ActivePeriodsJSON:        `[{"period":"evening","weight":0.78}]`,
+			CategoryWeightsJSON:      `{"运动":0.78}`,
+			SubCategoryWeightsJSON:   `{"运动/羽毛球":0.74}`,
+			PreferredLocationsJSON:   `[{"name":"北邮体育馆","address":"北京邮电大学沙河校区","lat":40.158,"lng":116.288,"weight":0.76}]`,
+			InviteAcceptRate:         0.66,
+			ReliabilityScore:         0.82,
+			ExplorationScore:         0.2,
+			WeeklyActiveScore:        0.74,
+			WeeklyParticipationScore: 0.72,
+			CreatedAt:                now,
+			UpdatedAt:                now,
+		},
+		{
+			UserID:                   "user_invite_calendar_weak",
+			ActiveWeekdaysJSON:       `[{"weekday":1,"weight":0.25}]`,
+			JoinWeekdaysJSON:         `[{"weekday":1,"weight":0.25}]`,
+			ActivePeriodsJSON:        `[{"period":"morning","weight":0.25}]`,
+			CategoryWeightsJSON:      `{"娱乐":0.86}`,
+			SubCategoryWeightsJSON:   `{"娱乐/桌游":0.88}`,
+			PreferredLocationsJSON:   `[{"name":"远处咖啡馆","address":"上海市静安区","lat":31.23,"lng":121.47,"weight":0.7}]`,
+			InviteAcceptRate:         0.22,
+			ReliabilityScore:         0.42,
+			ExplorationScore:         0.1,
+			WeeklyActiveScore:        0.22,
+			WeeklyParticipationScore: 0.2,
+			CreatedAt:                now,
+			UpdatedAt:                now,
+		},
+	}
+	if err := db.Create(&profiles).Error; err != nil {
+		t.Fatalf("create behavior profiles failed: %v", err)
+	}
+	tags := []model.UserTag{
+		{UserID: "user_invite_calendar_a", TagType: "sub_category", TagValue: "羽毛球", Weight: 6, EvidenceCount: 6, LastEventAt: now, CreatedAt: now, UpdatedAt: now},
+		{UserID: "user_invite_calendar_a", TagType: "category", TagValue: "运动", Weight: 4, EvidenceCount: 4, LastEventAt: now, CreatedAt: now, UpdatedAt: now},
+		{UserID: "user_invite_calendar_b", TagType: "sub_category", TagValue: "羽毛球", Weight: 4, EvidenceCount: 3, LastEventAt: now, CreatedAt: now, UpdatedAt: now},
+		{UserID: "user_invite_calendar_weak", TagType: "sub_category", TagValue: "桌游", Weight: 5, EvidenceCount: 3, LastEventAt: now, CreatedAt: now, UpdatedAt: now},
+	}
+	if err := db.Create(&tags).Error; err != nil {
+		t.Fatalf("create user tags failed: %v", err)
+	}
+
+	router := NewRouter(db)
+	startDate := dateOnly(time.Now()).Format("2006-01-02")
+	heatReq := httptest.NewRequest(http.MethodGet, "/api/v1/calendar/invite-heatmap?startDate="+startDate+"&days=30&category=运动&subCategory=羽毛球&period=evening&lat=40.1574&lng=116.2878&maxCount=6", nil)
+	heatReq.Header.Set("X-User-ID", "user_invite_calendar_author")
+	heatResp := httptest.NewRecorder()
+	router.ServeHTTP(heatResp, heatReq)
+	if heatResp.Code != http.StatusOK {
+		t.Fatalf("invite heatmap failed, code=%d body=%s", heatResp.Code, heatResp.Body.String())
+	}
+	var heatPayload struct {
+		Days []inviteCalendarDayView `json:"days"`
+	}
+	if err := json.Unmarshal(heatResp.Body.Bytes(), &heatPayload); err != nil {
+		t.Fatalf("decode invite heatmap failed: %v", err)
+	}
+	if len(heatPayload.Days) != 30 {
+		t.Fatalf("expected 30 heatmap days, got=%d", len(heatPayload.Days))
+	}
+	if heatPayload.Days[1].CandidateCount < 2 || heatPayload.Days[1].FireLevel == 0 {
+		t.Fatalf("expected target day candidates, got=%+v", heatPayload.Days[1])
+	}
+
+	candidateURL := "/api/v1/calendar/invite-candidates?date=" + targetDate.Format("2006-01-02") + "&category=运动&subCategory=羽毛球&period=evening&lat=40.1574&lng=116.2878&selectedIds=user_invite_calendar_b"
+	candidateReq := httptest.NewRequest(http.MethodGet, candidateURL, nil)
+	candidateReq.Header.Set("X-User-ID", "user_invite_calendar_author")
+	candidateResp := httptest.NewRecorder()
+	router.ServeHTTP(candidateResp, candidateReq)
+	if candidateResp.Code != http.StatusOK {
+		t.Fatalf("invite candidates failed, code=%d body=%s", candidateResp.Code, candidateResp.Body.String())
+	}
+	var candidatePayload struct {
+		Candidates []inviteCalendarCandidateView `json:"candidates"`
+	}
+	if err := json.Unmarshal(candidateResp.Body.Bytes(), &candidatePayload); err != nil {
+		t.Fatalf("decode invite candidates failed: %v", err)
+	}
+	if len(candidatePayload.Candidates) < 2 {
+		t.Fatalf("expected at least two candidates, got=%+v", candidatePayload.Candidates)
+	}
+	if candidatePayload.Candidates[0].User.ID != "user_invite_calendar_a" {
+		t.Fatalf("expected best candidate first, got=%+v", candidatePayload.Candidates)
+	}
+	foundSelected := false
+	for _, candidate := range candidatePayload.Candidates {
+		if candidate.User.ID == "user_invite_calendar_author" || candidate.User.ID == "user_invite_calendar_deleted" || candidate.User.ID == "user_invite_calendar_admin" {
+			t.Fatalf("candidate list should exclude author/deleted/admin, got=%+v", candidate)
+		}
+		if candidate.User.ID == "user_invite_calendar_b" && candidate.Selected {
+			foundSelected = true
+		}
+	}
+	if !foundSelected {
+		t.Fatalf("selectedIds should mark user_invite_calendar_b, got=%+v", candidatePayload.Candidates)
+	}
+
+	emptyReq := httptest.NewRequest(http.MethodGet, "/api/v1/calendar/invite-candidates?date="+targetDate.Format("2006-01-02")+"&category=学习&subCategory=编程&period=morning&address=火星基地", nil)
+	emptyReq.Header.Set("X-User-ID", "user_invite_calendar_author")
+	emptyResp := httptest.NewRecorder()
+	router.ServeHTTP(emptyResp, emptyReq)
+	if emptyResp.Code != http.StatusOK {
+		t.Fatalf("empty invite candidates failed, code=%d body=%s", emptyResp.Code, emptyResp.Body.String())
+	}
+	var emptyPayload struct {
+		Candidates []inviteCalendarCandidateView `json:"candidates"`
+	}
+	if err := json.Unmarshal(emptyResp.Body.Bytes(), &emptyPayload); err != nil {
+		t.Fatalf("decode empty invite candidates failed: %v", err)
+	}
+	if len(emptyPayload.Candidates) != 0 {
+		t.Fatalf("expected no candidates for unrelated activity, got=%+v", emptyPayload.Candidates)
 	}
 }
 

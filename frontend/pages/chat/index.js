@@ -1,7 +1,7 @@
 ﻿const { ensurePageLogin, loginWithWechat, gotoLoginPage, gotoRegisterPage } = require('../../utils/auth')
 const { openPage } = require('../../utils/navigation')
 const { getUserHome } = require('../../utils/postApi')
-const { getInvitations, getSentInvitations, acceptInvitation, rejectInvitation } = require('../../utils/messageApi')
+const { getInvitations, getSentInvitations, acceptInvitation, rejectInvitation, cancelInvitation } = require('../../utils/messageApi')
 const { statusFromHomePost } = require('../../utils/postPresentation')
 
 function formatChatTime(timestamp) {
@@ -59,6 +59,10 @@ function invitationProgressText(status) {
     case 'cancelled': return '邀请已取消'
     default: return '等待对方回应'
   }
+}
+
+function canCancelInvitation(status) {
+  return status === 'pending'
 }
 
 Page({
@@ -180,6 +184,7 @@ Page({
         statusText: invitationStatusText(status),
         statusTone: invitationStatusTone(status),
         progressText: invitationProgressText(status),
+        canCancel: canCancelInvitation(status),
         createdAt: item.createdAt || 0,
         createdText: formatChatTime(item.createdAt),
         respondedText: item.respondedAt ? formatChatTime(item.respondedAt) : '',
@@ -256,6 +261,21 @@ Page({
       this.refreshList()
     }).catch((err) => {
       wx.showToast({ title: (err && err.message) || '拒绝邀请失败', icon: 'none' })
+      this.refreshList()
+    }).finally(() => {
+      this.setData({ invitationActionId: '' })
+    })
+  },
+
+  onInvitationCancel(e) {
+    const id = e.currentTarget.dataset.id
+    if (!id || this.data.invitationActionId) return
+    this.setData({ invitationActionId: id })
+    cancelInvitation(id).then(() => {
+      wx.showToast({ title: '已撤回邀请', icon: 'success' })
+      this.refreshList()
+    }).catch((err) => {
+      wx.showToast({ title: (err && err.message) || '撤回邀请失败', icon: 'none' })
       this.refreshList()
     }).finally(() => {
       this.setData({ invitationActionId: '' })

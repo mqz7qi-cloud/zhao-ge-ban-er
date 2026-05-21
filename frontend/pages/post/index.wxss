@@ -107,6 +107,30 @@
   font-weight: 700;
 }
 
+.time-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-bottom: 18rpx;
+}
+
+.time-section-head .section-title {
+  margin-bottom: 0;
+}
+
+.invite-calendar-entry {
+  flex-shrink: 0;
+  height: 58rpx;
+  line-height: 58rpx;
+  padding: 0 22rpx;
+  border-radius: 999rpx;
+  color: #356dff;
+  background: #eef4ff;
+  font-size: 23rpx;
+  font-weight: 800;
+}
+
 .field-input {
   width: 100%;
   height: 80rpx;
