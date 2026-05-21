@@ -1,7 +1,7 @@
 # Backend-local runtime and cache files
 .gocache/
 .gomodcache/
-data/
+data/*
 logs/
 .server.pid
 __pycache__/
@@ -16,6 +16,10 @@ server.out
 *.db-wal
 *.sqlite
 *.sqlite3
+!data/
+!data/app.db
+!data/app.db-shm
+!data/app.db-wal
 *.log
 *.err
 *.out

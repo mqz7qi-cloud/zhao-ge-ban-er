@@ -97,9 +97,13 @@ backend/server.out
 backend/logs/
 
 # Local database / state
-backend/data/
+backend/data/*
 *.db
 *.db-shm
 *.db-wal
 *.sqlite
 *.sqlite3
+!backend/data/
+!backend/data/app.db
+!backend/data/app.db-shm
+!backend/data/app.db-wal
