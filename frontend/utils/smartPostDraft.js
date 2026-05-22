@@ -467,7 +467,11 @@ function timeLabel(timeInfo) {
   const date = timeInfo.date
   const hour = date.getHours()
   const period = hour < 11 ? '上午' : hour < 13 ? '中午' : hour < 18 ? '下午' : '晚上'
-  return formatDate(date) + ' ' + period + formatClock(hour, date.getMinutes())
+  const now = new Date()
+  const dateText = date.getFullYear() === now.getFullYear()
+    ? ((date.getMonth() + 1) + '月' + date.getDate() + '日')
+    : (date.getFullYear() + '年' + (date.getMonth() + 1) + '月' + date.getDate() + '日')
+  return dateText + ' ' + period + formatClock(hour, date.getMinutes())
 }
 
 function shortTitleTime(timeInfo) {
@@ -489,7 +493,8 @@ function shortLocation(address) {
   const text = trimText(address)
   if (!text) return ''
   const compacted = text.replace(/(北京市|上海市|广州市|深圳市|杭州市|成都市|武汉市|南京市|苏州市|西安市|重庆市|天津市)/g, '')
-  return compacted.length > 10 ? compacted.slice(0, 10) : compacted
+  const mainName = compacted.replace(/[（(][^）)]*[）)]/g, '').trim() || compacted
+  return mainName.length > 10 ? mainName.slice(0, 10) : mainName
 }
 
 function buildDescription(activity, timeInfo, address, maxCount) {
@@ -513,6 +518,37 @@ function buildDescription(activity, timeInfo, address, maxCount) {
     return when + ' ' + where + '一起' + sub + '，' + countText + '。互相监督，保持安静高效，有问题可以一起讨论。'
   }
   return when + ' ' + where + '一起' + sub + '，' + countText + '。感兴趣的朋友可以报名参加，具体安排进群后再确认。'
+}
+
+function parsePostTimeInfo(fields) {
+  const source = fields || {}
+  const mode = source.timeMode || 'range'
+  if (mode === 'fixed') {
+    const date = new Date(source.fixedTime || '')
+    if (!Number.isFinite(date.getTime())) return null
+    return { mode: 'fixed', date }
+  }
+  const days = parseInt(source.timeRange, 10) || 7
+  return { mode: 'range', days: Math.max(1, Math.min(days, 30)) }
+}
+
+function buildSmartPostTitle(fields) {
+  const source = fields || {}
+  const subCategory = trimText(source.subCategory)
+  const timeInfo = parsePostTimeInfo(source)
+  if (!subCategory || !timeInfo) return ''
+  const titleParts = [shortTitleTime(timeInfo), shortLocation(source.locationText), subCategory + '局']
+  return titleParts.filter(Boolean).join(' ').slice(0, 32)
+}
+
+function buildSmartPostDescription(fields) {
+  const source = fields || {}
+  const category = trimText(source.category)
+  const subCategory = trimText(source.subCategory)
+  const timeInfo = parsePostTimeInfo(source)
+  if (!category || !subCategory || !timeInfo) return ''
+  const maxCount = parseInt(source.maxCount, 10) || 0
+  return buildDescription({ category, subCategory }, timeInfo, trimText(source.locationText), maxCount)
 }
 
 function buildSmartPostDraft(input, history, options) {
@@ -611,4 +647,6 @@ function buildSmartPostDraft(input, history, options) {
 
 module.exports = {
   buildSmartPostDraft,
+  buildSmartPostTitle,
+  buildSmartPostDescription,
 }

@@ -4,76 +4,83 @@
   </view>
 
   <view class="section-block message-section">
-    <view class="section-head">
-      <view>
-        <view class="section-title">消息列表</view>
-        <view class="section-subtitle">这里会显示你收到和发出的活动邀请。</view>
+    <button class="surface-card invitation-toggle {{invitationsExpanded ? 'invitation-toggle--expanded' : ''}}" bindtap="onInvitationToggle">
+      <view class="invitation-toggle__copy">
+        <view class="invitation-toggle__title">活动邀请</view>
+        <view class="invitation-toggle__meta">收到 {{invitationList.length}} · 发出 {{sentInvitationList.length}}</view>
       </view>
-    </view>
+      <view class="invitation-toggle__count">{{invitationList.length + sentInvitationList.length}}</view>
+      <view class="invitation-toggle__action">{{invitationsExpanded ? '收起' : '展开'}}</view>
+    </button>
 
-    <view class="message-subhead">
-      <view class="message-subhead__title">收到的邀请</view>
-      <view class="message-subhead__hint">别人邀请你参加活动时，会显示在这里。</view>
-    </view>
+    <block wx:if="{{invitationsExpanded}}">
+      <view class="surface-card tabs-card invitation-tabs-card">
+        <view class="tabs-nav">
+          <view class="tabs-nav__item {{activeInvitationTab===0?'tabs-nav__item--active':''}}" data-index="0" bindtap="onInvitationTabTap">收到的邀请</view>
+          <view class="tabs-nav__item {{activeInvitationTab===1?'tabs-nav__item--active':''}}" data-index="1" bindtap="onInvitationTabTap">发出的邀请</view>
+        </view>
+      </view>
 
-    <view wx:if="{{invitationList.length}}" class="invitation-list">
-      <view class="surface-card invitation-card" wx:for="{{invitationList}}" wx:key="id">
-        <view class="invitation-card__main" data-post-id="{{item.postId}}" bindtap="onInvitationDetail">
-          <image class="avatar invitation-card__avatar" src="{{item.inviterAvatar}}" mode="aspectFill" />
-          <view class="invitation-card__body">
-            <view class="title-row">
-              <view class="title">{{item.inviterName}} 邀请你参加</view>
-              <view class="inline-pill inline-pill--{{item.statusTone}}">{{item.statusText}}</view>
+      <view class="invitation-list invitation-list--expanded">
+        <block wx:if="{{activeInvitationTab===0}}">
+          <view wx:if="{{invitationList.length}}" class="invitation-list">
+            <view class="surface-card invitation-card" wx:for="{{invitationList}}" wx:key="id">
+              <view class="invitation-card__main" data-post-id="{{item.postId}}" bindtap="onInvitationDetail">
+                <image class="avatar invitation-card__avatar" src="{{item.inviterAvatar}}" mode="aspectFill" />
+                <view class="invitation-card__body">
+                  <view class="title-row">
+                    <view class="title">{{item.inviterName}} 邀请你参加</view>
+                    <view class="inline-pill inline-pill--{{item.statusTone}}">{{item.statusText}}</view>
+                  </view>
+                  <view class="invitation-message">“{{item.message}}”</view>
+                  <view class="invitation-post-title">{{item.postTitle}}</view>
+                  <view class="invitation-meta">{{item.timeText}} · {{item.address}} · {{item.countText}}</view>
+                </view>
+              </view>
+              <view class="invitation-actions">
+                <button class="invitation-btn invitation-btn--ghost" data-post-id="{{item.postId}}" catchtap="onInvitationDetail">查看详情</button>
+                <block wx:if="{{item.canRespond}}">
+                  <button class="invitation-btn invitation-btn--reject" data-id="{{item.id}}" catchtap="onInvitationReject" loading="{{invitationActionId === item.id}}">拒绝</button>
+                  <button class="invitation-btn invitation-btn--accept" data-id="{{item.id}}" catchtap="onInvitationAccept" loading="{{invitationActionId === item.id}}">接受</button>
+                </block>
+              </view>
             </view>
-            <view class="invitation-message">“{{item.message}}”</view>
-            <view class="invitation-post-title">{{item.postTitle}}</view>
-            <view class="invitation-meta">{{item.timeText}} · {{item.address}} · {{item.countText}}</view>
           </view>
-        </view>
-        <view class="invitation-actions">
-          <button class="invitation-btn invitation-btn--ghost" data-post-id="{{item.postId}}" catchtap="onInvitationDetail">查看详情</button>
-          <block wx:if="{{item.canRespond}}">
-            <button class="invitation-btn invitation-btn--reject" data-id="{{item.id}}" catchtap="onInvitationReject" loading="{{invitationActionId === item.id}}">拒绝</button>
-            <button class="invitation-btn invitation-btn--accept" data-id="{{item.id}}" catchtap="onInvitationAccept" loading="{{invitationActionId === item.id}}">接受</button>
-          </block>
-        </view>
-      </view>
-    </view>
 
-    <view wx:else class="message-inline-empty">
-      暂时没有收到的邀请
-    </view>
+          <view wx:else class="message-inline-empty">
+            暂时没有收到的邀请
+          </view>
+        </block>
 
-    <view class="message-subhead message-subhead--sent">
-      <view class="message-subhead__title">我的邀请</view>
-      <view class="message-subhead__hint">你发给别人的邀请及对方回应会显示在这里。</view>
-    </view>
-
-    <view wx:if="{{sentInvitationList.length}}" class="invitation-list">
-      <view class="surface-card invitation-card sent-invitation-card" wx:for="{{sentInvitationList}}" wx:key="id">
-        <view class="invitation-card__main" data-post-id="{{item.postId}}" bindtap="onInvitationDetail">
-          <image class="avatar invitation-card__avatar" src="{{item.inviteeAvatar}}" mode="aspectFill" />
-          <view class="invitation-card__body">
-            <view class="title-row">
-              <view class="title">你邀请了 {{item.inviteeName}}</view>
-              <view class="inline-pill inline-pill--{{item.statusTone}}">{{item.statusText}}</view>
+        <block wx:else>
+          <view wx:if="{{sentInvitationList.length}}" class="invitation-list">
+            <view class="surface-card invitation-card sent-invitation-card" wx:for="{{sentInvitationList}}" wx:key="id">
+              <view class="invitation-card__main" data-post-id="{{item.postId}}" bindtap="onInvitationDetail">
+                <image class="avatar invitation-card__avatar" src="{{item.inviteeAvatar}}" mode="aspectFill" />
+                <view class="invitation-card__body">
+                  <view class="title-row">
+                    <view class="title">你邀请了 {{item.inviteeName}}</view>
+                    <view class="inline-pill inline-pill--{{item.statusTone}}">{{item.statusText}}</view>
+                  </view>
+                  <view class="invitation-message">“{{item.message}}”</view>
+                  <view class="invitation-post-title">{{item.postTitle}}</view>
+                  <view class="invitation-meta">{{item.timeText}} · {{item.address}} · {{item.countText}}</view>
+                  <view class="sent-invitation-progress">{{item.progressText}}{{item.respondedText ? ' · ' + item.respondedText : ''}}</view>
+                </view>
+              </view>
+              <view class="invitation-actions">
+                <button class="invitation-btn invitation-btn--ghost" data-post-id="{{item.postId}}" catchtap="onInvitationDetail">查看详情</button>
+                <button wx:if="{{item.canCancel}}" class="invitation-btn invitation-btn--reject" data-id="{{item.id}}" catchtap="onInvitationCancel" loading="{{invitationActionId === item.id}}">撤回</button>
+              </view>
             </view>
-            <view class="invitation-message">“{{item.message}}”</view>
-            <view class="invitation-post-title">{{item.postTitle}}</view>
-            <view class="invitation-meta">{{item.timeText}} · {{item.address}} · {{item.countText}}</view>
-            <view class="sent-invitation-progress">{{item.progressText}}{{item.respondedText ? ' · ' + item.respondedText : ''}}</view>
           </view>
-        </view>
-        <view class="invitation-actions">
-          <button class="invitation-btn invitation-btn--ghost" data-post-id="{{item.postId}}" catchtap="onInvitationDetail">查看详情</button>
-          <button wx:if="{{item.canCancel}}" class="invitation-btn invitation-btn--reject" data-id="{{item.id}}" catchtap="onInvitationCancel" loading="{{invitationActionId === item.id}}">撤回</button>
-        </view>
-      </view>
-    </view>
 
-    <view wx:else class="message-inline-empty">
-      暂时没有发出的邀请
-    </view>
+          <view wx:else class="message-inline-empty">
+            暂时没有发出的邀请
+          </view>
+        </block>
+      </view>
+    </block>
   </view>
 
   <view class="surface-card section-block tabs-card">

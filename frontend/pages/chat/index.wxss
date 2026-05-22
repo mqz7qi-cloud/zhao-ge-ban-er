@@ -8,29 +8,67 @@
   margin-top: 22rpx;
 }
 
-.message-empty {
-  margin-top: 18rpx;
+.invitation-toggle {
+  width: 100%;
+  margin: 0;
+  padding: 24rpx;
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  text-align: left;
+  line-height: 1;
+  border: none;
 }
 
-.message-subhead {
-  margin: 22rpx 4rpx 14rpx;
+.invitation-toggle--expanded {
+  border-color: rgba(53, 109, 255, 0.34);
+  box-shadow: 0 18rpx 46rpx rgba(53, 109, 255, 0.12);
 }
 
-.message-subhead--sent {
-  margin-top: 30rpx;
+.invitation-toggle__copy {
+  flex: 1;
+  min-width: 0;
 }
 
-.message-subhead__title {
+.invitation-toggle__title {
   color: #172033;
-  font-size: 30rpx;
+  font-size: 32rpx;
   font-weight: 800;
 }
 
-.message-subhead__hint {
-  margin-top: 6rpx;
-  color: #7a869a;
+.invitation-toggle__meta {
+  margin-top: 10rpx;
+  color: #6b7890;
   font-size: 24rpx;
-  line-height: 1.45;
+}
+
+.invitation-toggle__count {
+  min-width: 58rpx;
+  height: 58rpx;
+  padding: 0 16rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #356dff;
+  background: rgba(53, 109, 255, 0.12);
+  font-size: 26rpx;
+  font-weight: 800;
+}
+
+.invitation-toggle__action {
+  flex-shrink: 0;
+  color: #356dff;
+  font-size: 25rpx;
+  font-weight: 800;
+}
+
+.invitation-tabs-card {
+  margin-top: 16rpx;
+}
+
+.invitation-list--expanded {
+  margin-top: 18rpx;
 }
 
 .message-inline-empty {

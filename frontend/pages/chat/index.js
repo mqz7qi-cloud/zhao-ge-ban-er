@@ -70,6 +70,8 @@ Page({
     isLoggedIn: false,
     showLoginModal: false,
     activeTab: 0,
+    activeInvitationTab: 0,
+    invitationsExpanded: false,
     invitationList: [],
     sentInvitationList: [],
     initiatedList: [],
@@ -223,6 +225,15 @@ Page({
   onTabTap(e) {
     const idx = Number(e.currentTarget.dataset.index || 0)
     this.setData({ activeTab: idx })
+  },
+
+  onInvitationToggle() {
+    this.setData({ invitationsExpanded: !this.data.invitationsExpanded })
+  },
+
+  onInvitationTabTap(e) {
+    const idx = Number(e.currentTarget.dataset.index || 0)
+    this.setData({ activeInvitationTab: idx })
   },
 
   onItemTap(e) {

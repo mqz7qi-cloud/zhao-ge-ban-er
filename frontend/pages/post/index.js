@@ -5,7 +5,7 @@ const { openPage } = require('../../utils/navigation')
 const { createPost, getUserHome } = require('../../utils/postApi')
 const { searchUsers } = require('../../utils/messageApi')
 const { searchPlaceSuggestions } = require('../../utils/mapApi')
-const { buildSmartPostDraft } = require('../../utils/smartPostDraft')
+const { buildSmartPostDraft, buildSmartPostTitle, buildSmartPostDescription } = require('../../utils/smartPostDraft')
 
 const TAG_OPTIONS = {
   运动: ['羽毛球', '足球', '篮球', '跑步', '骑行', '游泳', '其他运动'],
@@ -91,6 +91,8 @@ Page({
     smartInput: '',
     smartGenerating: false,
     smartDraftSummary: [],
+    smartTitleHook: null,
+    smartDescriptionHook: null,
     title: '',
     description: '',
     category: '',
@@ -162,8 +164,24 @@ Page({
     gotoRegisterPage()
   },
 
-  onTitleInput(e) { this.setData({ title: e.detail.value }) },
-  onDescriptionInput(e) { this.setData({ description: e.detail.value }) },
+  onTitleInput(e) {
+    const title = (e.detail && e.detail.value) || ''
+    const hook = this.data.smartTitleHook
+    const patch = { title }
+    if (hook && hook.active && title !== hook.lastTitle) {
+      patch.smartTitleHook = Object.assign({}, hook, { active: false })
+    }
+    this.setData(patch)
+  },
+  onDescriptionInput(e) {
+    const description = (e.detail && e.detail.value) || ''
+    const hook = this.data.smartDescriptionHook
+    const patch = { description }
+    if (hook && hook.active && description !== hook.lastDescription) {
+      patch.smartDescriptionHook = Object.assign({}, hook, { active: false })
+    }
+    this.setData(patch)
+  },
 
   onSmartInput(e) {
     this.setData({ smartInput: (e.detail && e.detail.value) || '' })
@@ -258,13 +276,71 @@ Page({
     }))
   },
 
+  _buildNextActivityInfo(patch) {
+    const nextData = Object.assign({}, this.data)
+    Object.keys(patch).forEach((key) => {
+      if (key.indexOf('.') === -1) nextData[key] = patch[key]
+    })
+    return nextData
+  },
+
+  _withSmartTitleHook(patch) {
+    const nextPatch = Object.assign({}, patch)
+    const hook = this.data.smartTitleHook
+    if (!hook || !hook.active || Object.prototype.hasOwnProperty.call(nextPatch, 'title')) {
+      return nextPatch
+    }
+    if ((this.data.title || '') !== (hook.lastTitle || '')) {
+      nextPatch.smartTitleHook = Object.assign({}, hook, { active: false })
+      return nextPatch
+    }
+
+    const title = buildSmartPostTitle(this._buildNextActivityInfo(nextPatch))
+    if (!title) return nextPatch
+
+    nextPatch.title = title
+    nextPatch.smartTitleHook = {
+      active: true,
+      lastTitle: title,
+    }
+    return nextPatch
+  },
+
+  _withSmartDescriptionHook(patch) {
+    const nextPatch = Object.assign({}, patch)
+    const hook = this.data.smartDescriptionHook
+    if (!hook || !hook.active || Object.prototype.hasOwnProperty.call(nextPatch, 'description')) {
+      return nextPatch
+    }
+    if ((this.data.description || '') !== (hook.lastDescription || '')) {
+      nextPatch.smartDescriptionHook = Object.assign({}, hook, { active: false })
+      return nextPatch
+    }
+
+    const description = buildSmartPostDescription(this._buildNextActivityInfo(nextPatch))
+    if (!description) return nextPatch
+
+    nextPatch.description = description
+    nextPatch.smartDescriptionHook = {
+      active: true,
+      lastDescription: description,
+    }
+    return nextPatch
+  },
+
+  _setActivityInfoData(patch) {
+    this.setData(this._withSmartDescriptionHook(this._withSmartTitleHook(patch)))
+  },
+
   _applySmartDraft(draft) {
     const fields = draft.fields || {}
     const category = fields.category || ''
+    const title = fields.title || this.data.title
+    const description = fields.description || this.data.description
     this._clearLocationSearch()
     this.setData({
-      title: fields.title || this.data.title,
-      description: fields.description || this.data.description,
+      title,
+      description,
       category,
       subCategory: fields.subCategory || '',
       tagOptions: TAG_OPTIONS[category] || [],
@@ -284,6 +360,12 @@ Page({
       maxCount: fields.maxCount || 2,
       errors: {},
       smartDraftSummary: draft.summary || [],
+      smartTitleHook: fields.title
+        ? { active: true, lastTitle: fields.title }
+        : null,
+      smartDescriptionHook: fields.description
+        ? { active: true, lastDescription: fields.description }
+        : null,
     })
   },
 
@@ -293,7 +375,7 @@ Page({
   onCategorySelect(e) {
     const idx = e.currentTarget.dataset.index
     const category = this.data.categoryArray[idx]
-    this.setData({
+    this._setActivityInfoData({
       category,
       subCategory: '',
       tagOptions: TAG_OPTIONS[category] || [],
@@ -311,18 +393,18 @@ Page({
   onTagModalClose() { this.setData({ showTagModal: false }) },
   onTagSelect(e) {
     const idx = e.currentTarget.dataset.index
-    this.setData({
+    this._setActivityInfoData({
       subCategory: this.data.tagOptions[idx] || '',
       showTagModal: false,
       'errors.subCategory': '',
     })
   },
   onTagManualInput(e) {
-    this.setData({ subCategory: e.detail.value || '', 'errors.subCategory': '' })
+    this._setActivityInfoData({ subCategory: e.detail.value || '', 'errors.subCategory': '' })
   },
 
-  onTimeModeChange(e) { this.setData({ timeMode: e.detail.value }) },
-  onTimeRangeInput(e) { this.setData({ timeRange: parseInt(e.detail.value, 10) || 1 }) },
+  onTimeModeChange(e) { this._setActivityInfoData({ timeMode: e.detail.value }) },
+  onTimeRangeInput(e) { this._setActivityInfoData({ timeRange: parseInt(e.detail.value, 10) || 1 }) },
   onFixedTimeClick() { this.setData({ showDateModal: true }) },
   onInviteCalendarOpen() {
     if (!ensurePageLogin(this)) return
@@ -361,7 +443,7 @@ Page({
       return
     }
     const fixedTimeDisplay = selectedDate + ' ' + selectedClock
-    this.setData({
+    this._setActivityInfoData({
       timeMode: 'fixed',
       selectedDate,
       selectedClock,
@@ -397,7 +479,7 @@ Page({
       return
     }
 
-    this.setData({
+    this._setActivityInfoData({
       fixedTime: fixedDate.toISOString(),
       fixedTimeDisplay: localText,
       showDateModal: false,
@@ -426,7 +508,7 @@ Page({
     getCurrentLocation().then((res) => {
       const reverseCode = res.reverseGeocodeError && res.reverseGeocodeError.code
       const hasDetailedAddress = !!(res.resolvedAddress || res.cachedAddress)
-      this.setData({
+      this._setActivityInfoData({
         locationText: res.address || '当前位置',
         locationCoords: { latitude: res.latitude, longitude: res.longitude },
         locationSuggestions: [],
@@ -465,7 +547,7 @@ Page({
     const value = (e.detail && e.detail.value) || ''
     const keyword = value.trim()
     this._clearLocationSearch()
-    this.setData({
+    this._setActivityInfoData({
       locationText: value,
       locationCoords: null,
       locationSuggestions: [],
@@ -509,7 +591,7 @@ Page({
     if (!item) return
 
     this._clearLocationSearch()
-    this.setData({
+    this._setActivityInfoData({
       locationText: item.title || '',
       locationCoords: item.latitude !== null && item.longitude !== null
         ? { latitude: item.latitude, longitude: item.longitude }
@@ -521,7 +603,7 @@ Page({
     })
   },
 
-  onMaxCountInput(e) { this.setData({ maxCount: parseInt(e.detail.value, 10) || 2 }) },
+  onMaxCountInput(e) { this._setActivityInfoData({ maxCount: parseInt(e.detail.value, 10) || 2 }) },
 
   noop() {},
 

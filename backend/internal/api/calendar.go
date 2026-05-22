@@ -219,47 +219,31 @@ func dateOnly(value time.Time) time.Time {
 	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.Local)
 }
 
+type calendarTextIntent struct {
+	Category       string
+	SubCategory    string
+	AddressKeyword string
+	Period         string
+	HasActivity    bool
+}
+
 func parseCalendarQuery(c *gin.Context) calendarQuery {
 	raw := strings.TrimSpace(firstNonEmpty(c.Query("query"), c.Query("keyword"), c.Query("q")))
+	intent := parseCalendarTextIntent(raw)
 	query := calendarQuery{Raw: raw}
-	text := normalizeCalendarText(raw)
-	query.Period = normalizeCalendarPeriod(firstNonEmpty(c.Query("period"), detectCalendarPeriod(text)))
+	query.Period = normalizeCalendarPeriod(firstNonEmpty(c.Query("period"), intent.Period))
 	query.AddressKeyword = strings.TrimSpace(c.Query("addressKeyword"))
 	query.Category = strings.TrimSpace(c.Query("category"))
 	query.SubCategory = strings.TrimSpace(c.Query("subCategory"))
 
-	if query.Category == "" || query.SubCategory == "" {
-		for _, alias := range calendarActivityAliases {
-			for _, keyword := range alias.Keywords {
-				if strings.Contains(text, normalizeCalendarText(keyword)) {
-					if query.Category == "" {
-						query.Category = alias.Category
-					}
-					if query.SubCategory == "" {
-						query.SubCategory = alias.SubCategory
-					}
-					break
-				}
-			}
-		}
+	if query.Category == "" && intent.Category != "" {
+		query.Category = intent.Category
 	}
-	if query.Category == "" {
-		switch {
-		case strings.Contains(text, "运动"):
-			query.Category = "运动"
-		case strings.Contains(text, "娱乐"):
-			query.Category = "娱乐"
-		case strings.Contains(text, "学习"):
-			query.Category = "学习"
-		case strings.Contains(text, "其他"):
-			query.Category = "其他"
-		}
+	if query.SubCategory == "" && intent.SubCategory != "" {
+		query.SubCategory = intent.SubCategory
 	}
 	if query.AddressKeyword == "" {
-		query.AddressKeyword = detectCalendarAddressKeyword(raw)
-	}
-	if query.AddressKeyword == "" {
-		query.AddressKeyword = inferCalendarAddressKeyword(raw, query)
+		query.AddressKeyword = intent.AddressKeyword
 	}
 	if point := queryGeoPoint(c); point != nil {
 		query.UserLat = point.Latitude
@@ -268,6 +252,60 @@ func parseCalendarQuery(c *gin.Context) calendarQuery {
 	}
 	query.HasIntent = query.Raw != "" || query.Category != "" || query.SubCategory != "" || query.AddressKeyword != "" || query.Period != ""
 	return query
+}
+
+func parseCalendarTextIntent(raw string) calendarTextIntent {
+	raw = strings.TrimSpace(raw)
+	text := normalizeCalendarText(raw)
+	if text == "" {
+		return calendarTextIntent{}
+	}
+
+	intent := calendarTextIntent{
+		Period: normalizeCalendarPeriod(detectCalendarPeriod(text)),
+	}
+
+	for _, alias := range calendarActivityAliases {
+		for _, keyword := range alias.Keywords {
+			if strings.Contains(text, normalizeCalendarText(keyword)) {
+				intent.Category = alias.Category
+				intent.SubCategory = alias.SubCategory
+				intent.HasActivity = true
+				break
+			}
+		}
+		if intent.HasActivity {
+			break
+		}
+	}
+	if intent.Category == "" {
+		switch {
+		case strings.Contains(text, "运动"):
+			intent.Category = "运动"
+			intent.HasActivity = true
+		case strings.Contains(text, "娱乐"):
+			intent.Category = "娱乐"
+			intent.HasActivity = true
+		case strings.Contains(text, "学习"):
+			intent.Category = "学习"
+			intent.HasActivity = true
+		case strings.Contains(text, "其他"):
+			intent.Category = "其他"
+			intent.HasActivity = true
+		}
+	}
+
+	addressQuery := calendarQuery{
+		Raw:         raw,
+		Category:    intent.Category,
+		SubCategory: intent.SubCategory,
+		Period:      intent.Period,
+	}
+	intent.AddressKeyword = detectCalendarAddressKeyword(raw)
+	if intent.AddressKeyword == "" {
+		intent.AddressKeyword = inferCalendarAddressKeyword(raw, addressQuery)
+	}
+	return intent
 }
 
 func (s *Server) queryCalendarCandidatePosts(startDate, endDate time.Time) ([]model.Post, error) {

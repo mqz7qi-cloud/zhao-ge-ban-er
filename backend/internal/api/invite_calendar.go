@@ -13,9 +13,11 @@ import (
 )
 
 const (
-	inviteCalendarDefaultLimit = 20
-	inviteCalendarMaxLimit     = 50
-	inviteCandidateThreshold   = 0.54
+	inviteCalendarDefaultLimit       = 20
+	inviteCalendarMaxLimit           = 50
+	inviteCandidateThreshold         = 0.54
+	inviteCandidateCategoryThreshold = 0.16
+	inviteCandidateWeekdayThreshold  = 0.58
 )
 
 type inviteCalendarDayView struct {
@@ -122,6 +124,17 @@ func (s *Server) InviteCalendarCandidates(c *gin.Context) {
 
 func parseInviteCalendarQuery(c *gin.Context) calendarQuery {
 	query := parseCalendarQuery(c)
+	textIntent := parseCalendarTextIntent(query.Raw)
+	if query.Raw != "" && textIntent.HasActivity {
+		query.Category = textIntent.Category
+		query.SubCategory = textIntent.SubCategory
+		if textIntent.AddressKeyword != "" {
+			query.AddressKeyword = textIntent.AddressKeyword
+		}
+		if textIntent.Period != "" {
+			query.Period = textIntent.Period
+		}
+	}
 	if address := strings.TrimSpace(c.Query("address")); address != "" && query.AddressKeyword == "" {
 		query.AddressKeyword = address
 	}
@@ -229,8 +242,14 @@ func scoreInviteCandidateForDate(context inviteCalendarCandidateContext, date ti
 	if categoryReason != "" {
 		reasons = append(reasons, categoryReason)
 	}
+	if query.HasIntent && (query.Category != "" || query.SubCategory != "") && categoryScore < inviteCandidateCategoryThreshold {
+		return 0, []string{}
+	}
 
 	weekdayScore := profileWeekdayScore(date, profile)
+	if weekdayScore < inviteCandidateWeekdayThreshold {
+		return 0, []string{}
+	}
 	scoreValue += weekdayScore * 0.18
 	if weekdayScore >= 0.72 {
 		reasons = append(reasons, inviteWeekdayLabel(date)+"活跃")
@@ -272,9 +291,7 @@ func scoreInviteCandidateForDate(context inviteCalendarCandidateContext, date ti
 	userQuality := (clamp(float64(context.User.CreditScore)/100, 0, 1) + clamp(context.User.RatingScore/5, 0, 1)) / 2
 	scoreValue += userQuality * 0.08
 
-	if query.HasIntent && (query.Category != "" || query.SubCategory != "") && categoryScore < 0.16 {
-		scoreValue -= 0.25
-	} else if query.HasIntent && categoryScore < 0.16 {
+	if query.HasIntent && categoryScore < inviteCandidateCategoryThreshold {
 		scoreValue -= 0.10
 	}
 	return clamp(scoreValue, 0, 1.4), limitInviteReasonTags(reasons, 4)

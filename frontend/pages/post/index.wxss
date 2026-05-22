@@ -9,6 +9,8 @@
 
 .page {
   flex: 1;
+  height: 0;
+  padding-bottom: 150rpx;
   overflow: hidden;
 }
 
@@ -333,7 +335,7 @@
 
 .submit-wrap {
   flex-shrink: 0;
-  padding: 20rpx 30rpx;
+  padding: 20rpx 30rpx calc(20rpx + env(safe-area-inset-bottom));
   background-color: rgba(255, 255, 255, 0.96);
   box-shadow: 0 -8rpx 18rpx rgba(73, 100, 150, 0.08);
 }

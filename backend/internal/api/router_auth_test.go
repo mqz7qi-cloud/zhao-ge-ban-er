@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -387,9 +388,9 @@ func TestInviteCalendarHeatmapAndCandidates(t *testing.T) {
 		},
 		{
 			UserID:                   "user_invite_calendar_weak",
-			ActiveWeekdaysJSON:       `[{"weekday":1,"weight":0.25}]`,
-			JoinWeekdaysJSON:         `[{"weekday":1,"weight":0.25}]`,
-			ActivePeriodsJSON:        `[{"period":"morning","weight":0.25}]`,
+			ActiveWeekdaysJSON:       fmt.Sprintf(`[{"weekday":%d,"weight":0.94}]`, weekday),
+			JoinWeekdaysJSON:         fmt.Sprintf(`[{"weekday":%d,"weight":0.92}]`, weekday),
+			ActivePeriodsJSON:        `[{"period":"evening","weight":0.78}]`,
 			CategoryWeightsJSON:      `{"娱乐":0.86}`,
 			SubCategoryWeightsJSON:   `{"娱乐/桌游":0.88}`,
 			PreferredLocationsJSON:   `[{"name":"远处咖啡馆","address":"上海市静安区","lat":31.23,"lng":121.47,"weight":0.7}]`,
@@ -436,6 +437,13 @@ func TestInviteCalendarHeatmapAndCandidates(t *testing.T) {
 	if heatPayload.Days[1].CandidateCount < 2 || heatPayload.Days[1].FireLevel == 0 {
 		t.Fatalf("expected target day candidates, got=%+v", heatPayload.Days[1])
 	}
+	counts := map[int]bool{}
+	for i := 0; i < 7 && i < len(heatPayload.Days); i++ {
+		counts[heatPayload.Days[i].CandidateCount] = true
+	}
+	if len(counts) < 2 {
+		t.Fatalf("expected invite heatmap candidate counts to vary by date, got=%+v", heatPayload.Days[:7])
+	}
 
 	candidateURL := "/api/v1/calendar/invite-candidates?date=" + targetDate.Format("2006-01-02") + "&category=运动&subCategory=羽毛球&period=evening&lat=40.1574&lng=116.2878&selectedIds=user_invite_calendar_b"
 	candidateReq := httptest.NewRequest(http.MethodGet, candidateURL, nil)
@@ -468,6 +476,81 @@ func TestInviteCalendarHeatmapAndCandidates(t *testing.T) {
 	}
 	if !foundSelected {
 		t.Fatalf("selectedIds should mark user_invite_calendar_b, got=%+v", candidatePayload.Candidates)
+	}
+
+	nonPreferredReq := httptest.NewRequest(http.MethodGet, "/api/v1/calendar/invite-candidates?date="+startDate+"&category=运动&subCategory=羽毛球&period=evening&lat=40.1574&lng=116.2878", nil)
+	nonPreferredReq.Header.Set("X-User-ID", "user_invite_calendar_author")
+	nonPreferredResp := httptest.NewRecorder()
+	router.ServeHTTP(nonPreferredResp, nonPreferredReq)
+	if nonPreferredResp.Code != http.StatusOK {
+		t.Fatalf("non-preferred invite candidates failed, code=%d body=%s", nonPreferredResp.Code, nonPreferredResp.Body.String())
+	}
+	var nonPreferredPayload struct {
+		Candidates []inviteCalendarCandidateView `json:"candidates"`
+	}
+	if err := json.Unmarshal(nonPreferredResp.Body.Bytes(), &nonPreferredPayload); err != nil {
+		t.Fatalf("decode non-preferred invite candidates failed: %v", err)
+	}
+	if len(nonPreferredPayload.Candidates) >= len(candidatePayload.Candidates) {
+		t.Fatalf("expected fewer candidates on non-preferred date, preferred=%d nonPreferred=%d", len(candidatePayload.Candidates), len(nonPreferredPayload.Candidates))
+	}
+
+	overrideURL := "/api/v1/calendar/invite-candidates?date=" + targetDate.Format("2006-01-02") +
+		"&query=" + url.QueryEscape("桌游") +
+		"&category=" + url.QueryEscape("运动") +
+		"&subCategory=" + url.QueryEscape("羽毛球") +
+		"&period=evening&lat=40.1574&lng=116.2878&limit=30"
+	overrideReq := httptest.NewRequest(http.MethodGet, overrideURL, nil)
+	overrideReq.Header.Set("X-User-ID", "user_invite_calendar_author")
+	overrideResp := httptest.NewRecorder()
+	router.ServeHTTP(overrideResp, overrideReq)
+	if overrideResp.Code != http.StatusOK {
+		t.Fatalf("override invite candidates failed, code=%d body=%s", overrideResp.Code, overrideResp.Body.String())
+	}
+	var overridePayload struct {
+		Candidates []inviteCalendarCandidateView `json:"candidates"`
+	}
+	if err := json.Unmarshal(overrideResp.Body.Bytes(), &overridePayload); err != nil {
+		t.Fatalf("decode override invite candidates failed: %v", err)
+	}
+	foundTabletop := false
+	for _, candidate := range overridePayload.Candidates {
+		if candidate.User.ID == "user_invite_calendar_a" || candidate.User.ID == "user_invite_calendar_b" {
+			t.Fatalf("query activity should override form activity, got sports candidate=%+v", candidate)
+		}
+		if candidate.User.ID == "user_invite_calendar_weak" {
+			foundTabletop = true
+		}
+	}
+	if !foundTabletop {
+		t.Fatalf("expected tabletop candidate when query overrides form activity, got=%+v", overridePayload.Candidates)
+	}
+
+	preserveURL := "/api/v1/calendar/invite-candidates?date=" + targetDate.Format("2006-01-02") +
+		"&query=" + url.QueryEscape("北邮 晚上") +
+		"&category=" + url.QueryEscape("运动") +
+		"&subCategory=" + url.QueryEscape("羽毛球") +
+		"&lat=40.1574&lng=116.2878&limit=30"
+	preserveReq := httptest.NewRequest(http.MethodGet, preserveURL, nil)
+	preserveReq.Header.Set("X-User-ID", "user_invite_calendar_author")
+	preserveResp := httptest.NewRecorder()
+	router.ServeHTTP(preserveResp, preserveReq)
+	if preserveResp.Code != http.StatusOK {
+		t.Fatalf("preserve invite candidates failed, code=%d body=%s", preserveResp.Code, preserveResp.Body.String())
+	}
+	var preservePayload struct {
+		Candidates []inviteCalendarCandidateView `json:"candidates"`
+	}
+	if err := json.Unmarshal(preserveResp.Body.Bytes(), &preservePayload); err != nil {
+		t.Fatalf("decode preserve invite candidates failed: %v", err)
+	}
+	if len(preservePayload.Candidates) < 2 {
+		t.Fatalf("expected form activity to be preserved for location/time-only query, got=%+v", preservePayload.Candidates)
+	}
+	for _, candidate := range preservePayload.Candidates {
+		if candidate.User.ID == "user_invite_calendar_weak" {
+			t.Fatalf("location/time-only query should keep form activity, got tabletop candidate=%+v", candidate)
+		}
 	}
 
 	emptyReq := httptest.NewRequest(http.MethodGet, "/api/v1/calendar/invite-candidates?date="+targetDate.Format("2006-01-02")+"&category=学习&subCategory=编程&period=morning&address=火星基地", nil)
