@@ -14,6 +14,14 @@ export const POST_STATUS_LABELS = {
   deleted: "已删除",
 };
 
+export const INVITATION_STATUS_LABELS = {
+  accepted: "已接受",
+  pending: "未处理",
+  rejected: "已拒绝",
+  cancelled: "已撤回",
+  expired: "已失效",
+};
+
 export const CASE_STATUS_LABELS = {
   open: "待处理",
   in_review: "处理中",
@@ -66,6 +74,10 @@ export function getPostStatusLabel(post) {
   return POST_STATUS_LABELS[post?.status] || post?.status || "-";
 }
 
+export function getInvitationStatusLabel(value) {
+  return INVITATION_STATUS_LABELS[value] || value || "-";
+}
+
 export function getCaseStatusLabel(value) {
   return CASE_STATUS_LABELS[value] || value || "-";
 }
@@ -92,6 +104,13 @@ export function getPostStatusTone(post) {
   return "status-open";
 }
 
+export function getInvitationStatusTone(value) {
+  if (value === "accepted") return "status-open";
+  if (value === "pending") return "status-in_review";
+  if (value === "rejected") return "status-rejected";
+  return "status-closed";
+}
+
 export function getUserStatusTone(user) {
   return user && Number(user.deletedAt) > 0 ? "status-resolved" : "status-open";
 }
@@ -112,6 +131,10 @@ export function mapAnalyticsSeries(series, mapper) {
 
 export function mapPostStatusName(value) {
   return POST_STATUS_LABELS[value] || value || "-";
+}
+
+export function mapInvitationStatusName(value) {
+  return INVITATION_STATUS_LABELS[value] || value || "-";
 }
 
 export function mapCaseStatusName(value) {

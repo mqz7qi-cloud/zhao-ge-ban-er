@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ChartCard, SimpleBarChart, SimpleDonutChart, SimpleLineChart } from "../components/SimpleCharts";
 import StatCard from "../components/StatCard";
 import { fetchAdminDashboardAnalytics, fetchAdminDashboardSummary } from "../lib/api";
-import { mapAnalyticsSeries, mapCaseStatusName, mapPostStatusName } from "../lib/display";
+import { mapAnalyticsSeries, mapCaseStatusName, mapInvitationStatusName, mapPostStatusName } from "../lib/display";
 
 const windows = [
   { label: "7 天", value: "7d" },
@@ -70,6 +70,10 @@ export default function DashboardPage() {
           <StatCard label="总用户数" value={stats.totalUsers ?? "-"} />
           <StatCard label="总活动数" value={stats.totalPosts ?? "-"} />
           <StatCard label="已关闭活动" value={stats.closedPosts ?? "-"} />
+          <StatCard label="邀请总数" value={stats.totalInvitations ?? "-"} />
+          <StatCard label="已接受邀请" value={stats.acceptedInvitations ?? "-"} />
+          <StatCard label="未处理邀请" value={stats.pendingInvitations ?? "-"} tone="warn" />
+          <StatCard label="已拒绝邀请" value={stats.rejectedInvitations ?? "-"} tone="danger" />
         </div>
       </section>
 
@@ -103,6 +107,10 @@ export default function DashboardPage() {
             <div>
               <div className="mini-chart-title">活动状态</div>
               <SimpleBarChart series={mapAnalyticsSeries(analytics?.postStatusDistribution || [], mapPostStatusName)} color="#2f6af6" />
+            </div>
+            <div>
+              <div className="mini-chart-title">邀请状态</div>
+              <SimpleBarChart series={mapAnalyticsSeries(analytics?.inviteStatusDistribution || [], mapInvitationStatusName)} color="#13a38b" />
             </div>
           </div>
         </ChartCard>

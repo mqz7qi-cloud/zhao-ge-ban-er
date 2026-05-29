@@ -21,6 +21,7 @@ func openTestDB(t *testing.T) *gorm.DB {
 		&model.Post{},
 		&model.PostParticipant{},
 		&model.ChatMessage{},
+		&model.PostInvitation{},
 		&model.Review{},
 		&model.ActivityScore{},
 		&model.PostParticipantSettlement{},

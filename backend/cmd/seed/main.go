@@ -37,7 +37,7 @@ func main() {
 	}
 
 	fmt.Printf(
-		"seed done: users=%d behavior_profiles=%d posts=%d participants=%d messages=%d reviews=%d exposures=%d clicks=%d\n",
-		result.Users, result.BehaviorProfiles, result.Posts, result.Participants, result.Messages, result.Reviews, result.Exposures, result.Clicks,
+		"seed done: users=%d behavior_profiles=%d posts=%d participants=%d invitations=%d messages=%d reviews=%d exposures=%d clicks=%d\n",
+		result.Users, result.BehaviorProfiles, result.Posts, result.Participants, result.Invitations, result.Messages, result.Reviews, result.Exposures, result.Clicks,
 	)
 }

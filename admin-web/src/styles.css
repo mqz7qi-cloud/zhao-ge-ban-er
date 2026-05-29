@@ -595,6 +595,11 @@ textarea {
   color: #4c5a72;
 }
 
+.status-rejected {
+  background: #fff2ef;
+  color: #b63a28;
+}
+
 .error-banner,
 .notice-banner {
   margin-bottom: 12px;

@@ -53,13 +53,27 @@ type adminUserDetail struct {
 }
 
 type adminPostDetail struct {
-	Post              model.Post        `json:"post"`
-	Author            model.User        `json:"author"`
-	ParticipantCount  int64             `json:"participantCount"`
-	ChatMessageCount  int64             `json:"chatMessageCount"`
-	ReviewCount       int64             `json:"reviewCount"`
-	SettlementPending int64             `json:"settlementPendingCount"`
-	Reviews           []adminReviewItem `json:"reviews"`
+	Post               model.Post                `json:"post"`
+	Author             model.User                `json:"author"`
+	ParticipantCount   int64                     `json:"participantCount"`
+	ChatMessageCount   int64                     `json:"chatMessageCount"`
+	ReviewCount        int64                     `json:"reviewCount"`
+	InvitationCount    int64                     `json:"invitationCount"`
+	InvitationAccepted int64                     `json:"invitationAcceptedCount"`
+	InvitationPending  int64                     `json:"invitationPendingCount"`
+	InvitationRejected int64                     `json:"invitationRejectedCount"`
+	SettlementPending  int64                     `json:"settlementPendingCount"`
+	Invitations        []adminPostInvitationItem `json:"invitations"`
+	Reviews            []adminReviewItem         `json:"reviews"`
+}
+
+type adminPostInvitationItem struct {
+	ID          string    `json:"id"`
+	Status      string    `json:"status"`
+	RespondedAt int64     `json:"respondedAt"`
+	CreatedAt   int64     `json:"createdAt"`
+	UpdatedAt   int64     `json:"updatedAt"`
+	Invitee     userBrief `json:"invitee"`
 }
 
 type adminCaseTimelineItem struct {
@@ -207,6 +221,10 @@ func (s *Server) adminDashboardSummaryResponse(c *gin.Context) {
 	var totalUsers int64
 	var totalPosts int64
 	var closedPosts int64
+	var totalInvitations int64
+	var acceptedInvitations int64
+	var pendingInvitations int64
+	var rejectedInvitations int64
 	now := time.Now().UnixMilli()
 
 	_ = s.DB.Model(&model.AdminCase{}).Where("status = ?", "open").Count(&openCases).Error
@@ -217,6 +235,10 @@ func (s *Server) adminDashboardSummaryResponse(c *gin.Context) {
 	_ = activeUsersQuery(s.DB.Model(&model.User{})).Count(&totalUsers).Error
 	_ = activePostsQuery(s.DB.Model(&model.Post{})).Count(&totalPosts).Error
 	_ = activePostsQuery(s.DB.Model(&model.Post{})).Where("status = ?", "closed").Count(&closedPosts).Error
+	_ = s.DB.Model(&model.PostInvitation{}).Count(&totalInvitations).Error
+	_ = s.DB.Model(&model.PostInvitation{}).Where("status = ?", model.InvitationStatusAccepted).Count(&acceptedInvitations).Error
+	_ = s.DB.Model(&model.PostInvitation{}).Where("status = ?", model.InvitationStatusPending).Count(&pendingInvitations).Error
+	_ = s.DB.Model(&model.PostInvitation{}).Where("status = ?", model.InvitationStatusRejected).Count(&rejectedInvitations).Error
 
 	c.JSON(http.StatusOK, gin.H{
 		"openCases":           openCases,
@@ -227,6 +249,10 @@ func (s *Server) adminDashboardSummaryResponse(c *gin.Context) {
 		"totalUsers":          totalUsers,
 		"totalPosts":          totalPosts,
 		"closedPosts":         closedPosts,
+		"totalInvitations":    totalInvitations,
+		"acceptedInvitations": acceptedInvitations,
+		"pendingInvitations":  pendingInvitations,
+		"rejectedInvitations": rejectedInvitations,
 	})
 }
 
@@ -533,11 +559,15 @@ func (s *Server) GetAdminPost(c *gin.Context) {
 	var reviewCount int64
 	var settlementPending int64
 	var reviews []model.Review
+	var invitations []model.PostInvitation
 	_ = s.DB.Model(&model.PostParticipant{}).Where("post_id = ? AND status = ?", postID, score.ParticipantStatusActive).Count(&participantCount).Error
 	_ = s.DB.Model(&model.ChatMessage{}).Where("post_id = ?", postID).Count(&chatCount).Error
 	_ = s.DB.Model(&model.Review{}).Where("post_id = ?", postID).Count(&reviewCount).Error
 	_ = s.DB.Model(&model.PostParticipantSettlement{}).Where("post_id = ? AND final_status IN ?", postID, []string{score.SettlementPending, score.SettlementDisputed}).Count(&settlementPending).Error
 	_ = s.DB.Where("post_id = ?", postID).Order("created_at DESC").Limit(20).Find(&reviews).Error
+	_ = s.DB.Where("post_id = ?", postID).
+		Order("CASE status WHEN 'accepted' THEN 0 WHEN 'pending' THEN 1 WHEN 'rejected' THEN 2 ELSE 3 END, created_at DESC").
+		Find(&invitations).Error
 
 	reviewItems := make([]adminReviewItem, 0, len(reviews))
 	if len(reviews) > 0 {
@@ -556,14 +586,59 @@ func (s *Server) GetAdminPost(c *gin.Context) {
 		}
 	}
 
+	invitationItems := make([]adminPostInvitationItem, 0, len(invitations))
+	var acceptedInvitations int64
+	var pendingInvitations int64
+	var rejectedInvitations int64
+	if len(invitations) > 0 {
+		userIDs := make([]string, 0, len(invitations))
+		for _, row := range invitations {
+			userIDs = append(userIDs, row.InviteeID)
+			switch row.Status {
+			case model.InvitationStatusAccepted:
+				acceptedInvitations++
+			case model.InvitationStatusRejected:
+				rejectedInvitations++
+			case model.InvitationStatusPending:
+				pendingInvitations++
+			}
+		}
+		userMap, _ := s.usersByIDsIncludingDeleted(userIDs)
+		for _, row := range invitations {
+			invitee := userMap[row.InviteeID]
+			if strings.TrimSpace(invitee.ID) == "" {
+				invitee = model.User{
+					ID:          row.InviteeID,
+					Nickname:    "未知用户",
+					AvatarURL:   avatarURLFromSeed(row.InviteeID),
+					CreditScore: 100,
+					RatingScore: 5,
+				}
+			}
+			invitationItems = append(invitationItems, adminPostInvitationItem{
+				ID:          row.ID,
+				Status:      row.Status,
+				RespondedAt: row.RespondedAt,
+				CreatedAt:   row.CreatedAt,
+				UpdatedAt:   row.UpdatedAt,
+				Invitee:     toUserBrief(invitee),
+			})
+		}
+	}
+
 	c.JSON(http.StatusOK, adminPostDetail{
-		Post:              post,
-		Author:            author,
-		ParticipantCount:  participantCount,
-		ChatMessageCount:  chatCount,
-		ReviewCount:       reviewCount,
-		SettlementPending: settlementPending,
-		Reviews:           reviewItems,
+		Post:               post,
+		Author:             author,
+		ParticipantCount:   participantCount,
+		ChatMessageCount:   chatCount,
+		ReviewCount:        reviewCount,
+		InvitationCount:    int64(len(invitations)),
+		InvitationAccepted: acceptedInvitations,
+		InvitationPending:  pendingInvitations,
+		InvitationRejected: rejectedInvitations,
+		SettlementPending:  settlementPending,
+		Invitations:        invitationItems,
+		Reviews:            reviewItems,
 	})
 }
 

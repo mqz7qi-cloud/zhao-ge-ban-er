@@ -44,15 +44,16 @@ type analyticsPoint struct {
 }
 
 type adminDashboardAnalyticsResponse struct {
-	Window                 string           `json:"window"`
-	DailyUsers             []analyticsPoint `json:"dailyUsers"`
-	DailyPosts             []analyticsPoint `json:"dailyPosts"`
-	DailyCases             []analyticsPoint `json:"dailyCases"`
-	DailyCreditDeltas      []analyticsPoint `json:"dailyCreditDeltas"`
-	CategoryDistribution   []analyticsPoint `json:"categoryDistribution"`
-	TopSubCategories       []analyticsPoint `json:"topSubCategories"`
-	CaseStatusDistribution []analyticsPoint `json:"caseStatusDistribution"`
-	PostStatusDistribution []analyticsPoint `json:"postStatusDistribution"`
+	Window                   string           `json:"window"`
+	DailyUsers               []analyticsPoint `json:"dailyUsers"`
+	DailyPosts               []analyticsPoint `json:"dailyPosts"`
+	DailyCases               []analyticsPoint `json:"dailyCases"`
+	DailyCreditDeltas        []analyticsPoint `json:"dailyCreditDeltas"`
+	CategoryDistribution     []analyticsPoint `json:"categoryDistribution"`
+	TopSubCategories         []analyticsPoint `json:"topSubCategories"`
+	CaseStatusDistribution   []analyticsPoint `json:"caseStatusDistribution"`
+	PostStatusDistribution   []analyticsPoint `json:"postStatusDistribution"`
+	InviteStatusDistribution []analyticsPoint `json:"inviteStatusDistribution"`
 }
 
 type bucketRow struct {
@@ -303,6 +304,7 @@ func (s *Server) AdminDashboardAnalytics(c *gin.Context) {
 	resp.TopSubCategories = s.analyticsDistribution(activePostsQuery(s.DB.Model(&model.Post{})).Where("created_at >= ?", fromMS), "sub_category", 10)
 	resp.CaseStatusDistribution = s.analyticsDistribution(s.DB.Model(&model.AdminCase{}).Where("created_at >= ?", fromMS), "status", 10)
 	resp.PostStatusDistribution = s.postStatusDistribution(fromMS)
+	resp.InviteStatusDistribution = s.analyticsDistribution(s.DB.Model(&model.PostInvitation{}).Where("created_at >= ?", fromMS), "status", 10)
 	c.JSON(http.StatusOK, resp)
 }
 

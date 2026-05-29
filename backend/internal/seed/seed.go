@@ -23,6 +23,7 @@ type Result struct {
 	BehaviorProfiles int
 	Posts            int
 	Participants     int
+	Invitations      int
 	Messages         int
 	Reviews          int
 	Exposures        int
@@ -130,6 +131,12 @@ func Run(db *gorm.DB, opt Options) (Result, error) {
 			return Result{}, fmt.Errorf("create participants: %w", err)
 		}
 	}
+	invitations := buildSeedInvitations(posts, participants, users, now)
+	if len(invitations) > 0 {
+		if err := db.Create(&invitations).Error; err != nil {
+			return Result{}, fmt.Errorf("create invitations: %w", err)
+		}
+	}
 	if len(messages) > 0 {
 		if err := db.Create(&messages).Error; err != nil {
 			return Result{}, fmt.Errorf("create messages: %w", err)
@@ -151,6 +158,7 @@ func Run(db *gorm.DB, opt Options) (Result, error) {
 		BehaviorProfiles: len(behaviorProfiles),
 		Posts:            len(posts),
 		Participants:     len(participants),
+		Invitations:      len(invitations),
 		Messages:         len(messages),
 		Reviews:          len(reviews),
 	}, nil
@@ -186,6 +194,9 @@ func clearTables(db *gorm.DB) error {
 	}
 	if err := db.Where("1 = 1").Delete(&model.ChatMessage{}).Error; err != nil {
 		return fmt.Errorf("clear chat_messages: %w", err)
+	}
+	if err := db.Where("1 = 1").Delete(&model.PostInvitation{}).Error; err != nil {
+		return fmt.Errorf("clear post_invitations: %w", err)
 	}
 	if err := db.Where("1 = 1").Delete(&model.PostParticipant{}).Error; err != nil {
 		return fmt.Errorf("clear post_participants: %w", err)

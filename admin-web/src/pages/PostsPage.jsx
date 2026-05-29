@@ -9,7 +9,7 @@ import {
   restoreAdminPost,
   updateAdminPost,
 } from "../lib/api";
-import { getPostStatusLabel, getPostStatusTone, getTimeModeLabel } from "../lib/display";
+import { getInvitationStatusLabel, getInvitationStatusTone, getPostStatusLabel, getPostStatusTone, getTimeModeLabel } from "../lib/display";
 import { formatDateTime } from "../lib/format";
 
 const initialFilters = { page: 1, pageSize: 20, keyword: "", status: "active" };
@@ -243,6 +243,7 @@ export default function PostsPage() {
     );
   }
 
+  const invitationRows = useMemo(() => detail?.invitations || [], [detail]);
   const reviewRows = useMemo(() => detail?.reviews || [], [detail]);
 
   return (
@@ -357,6 +358,10 @@ export default function PostsPage() {
                   <span>人数：{detail.participantCount}/{detail.post.maxCount}</span>
                   <span>聊天消息：{detail.chatMessageCount}</span>
                   <span>活动评价：{detail.reviewCount}</span>
+                  <span>邀请：{detail.invitationCount || 0}</span>
+                  <span>已接受：{detail.invitationAcceptedCount || 0}</span>
+                  <span>未处理：{detail.invitationPendingCount || 0}</span>
+                  <span>已拒绝：{detail.invitationRejectedCount || 0}</span>
                   <span>地址：{detail.post.address}</span>
                   <span>时间：{formatTimeText(detail.post)}</span>
                   <span>待处理履约：{detail.settlementPendingCount}</span>
@@ -368,6 +373,19 @@ export default function PostsPage() {
                 {renderPostForm(form, setForm, "edit")}
                 <button className="primary-button">保存活动</button>
               </form>
+
+              <div className="detail-block">
+                <div className="detail-label">邀请成员</div>
+                <div className="ledger-list">
+                  {invitationRows.map((invitation) => (
+                    <div key={invitation.id} className="ledger-item">
+                      <div className="ledger-title">{invitation.invitee?.nickName || "-"}</div>
+                      <span className={`status-tag ${getInvitationStatusTone(invitation.status)}`}>{getInvitationStatusLabel(invitation.status)}</span>
+                    </div>
+                  ))}
+                  {!invitationRows.length ? <div className="empty-state slim">当前活动还没有邀请记录</div> : null}
+                </div>
+              </div>
 
               <div className="detail-block">
                 <div className="detail-label">活动内评价</div>
