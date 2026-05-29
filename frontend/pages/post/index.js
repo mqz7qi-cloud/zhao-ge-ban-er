@@ -2,7 +2,7 @@ const { getCurrentLocation } = require('../../utils/location')
 const { validatePostForm, buildTimeInfo } = require('../../utils/postForm')
 const { ensurePageLogin, loginWithWechat, gotoLoginPage, gotoRegisterPage } = require('../../utils/auth')
 const { openPage } = require('../../utils/navigation')
-const { createPost, getUserHome } = require('../../utils/postApi')
+const { createPost, getUserHome, generateSmartPostDraft } = require('../../utils/postApi')
 const { searchUsers } = require('../../utils/messageApi')
 const { searchPlaceSuggestions } = require('../../utils/mapApi')
 const { buildSmartPostDraft, buildSmartPostTitle, buildSmartPostDescription } = require('../../utils/smartPostDraft')
@@ -202,6 +202,7 @@ Page({
     this.setData({ smartGenerating: true, smartDraftSummary: [] })
     let currentLocation = null
     let historyFallbackNote = ''
+    let smartHistory = { initiatedPosts: [], joinedPosts: [] }
     askUseSmartLocation()
       .then((useLocation) => {
         if (!useLocation) return null
@@ -219,10 +220,13 @@ Page({
         return this._loadSmartHistory()
       })
       .then((history) => {
+        smartHistory = history || { initiatedPosts: [], joinedPosts: [] }
         if (history && history._fallbackNote) {
           historyFallbackNote = history._fallbackNote
         }
-        const draft = buildSmartPostDraft(input, history || {}, { currentLocation })
+        return this._generateSmartDraft(input, smartHistory, currentLocation)
+      })
+      .then((draft) => {
         if (!draft.ok) {
           if (draft.needConfirm && draft.confirmType === 'pastDate') {
             return askUseNextYearDate(draft.message).then((confirmed) => {
@@ -230,7 +234,7 @@ Page({
                 wx.showToast({ title: '请修改日期后再生成', icon: 'none' })
                 return
               }
-              const confirmedDraft = buildSmartPostDraft(input, history || {}, {
+              const confirmedDraft = buildSmartPostDraft(input, smartHistory || {}, {
                 currentLocation,
                 pastDatePolicy: 'nextYear',
               })
@@ -260,6 +264,23 @@ Page({
       .finally(() => {
         this.setData({ smartGenerating: false })
       })
+  },
+
+  _generateSmartDraft(input, history, currentLocation) {
+    return generateSmartPostDraft(input, { history, currentLocation }).then((draft) => {
+      if (draft && draft.ok) return draft
+      throw new Error('AI 草稿格式不正确')
+    }).catch((err) => {
+      const draft = buildSmartPostDraft(input, history || {}, { currentLocation })
+      if (draft && draft.ok) {
+        const code = err && err.code
+        const note = code === 'DEEPSEEK_CONFIG_MISSING'
+          ? 'DeepSeek 未配置，已使用本地规则生成。'
+          : 'DeepSeek 暂时不可用，已使用本地规则生成。'
+        draft.summary = (draft.summary || []).concat(note)
+      }
+      return draft
+    })
   },
 
   _loadSmartHistory() {

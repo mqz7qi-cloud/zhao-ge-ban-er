@@ -247,8 +247,8 @@ function postMatchesActivity(post, activity) {
   if (!post || !activity) return false
   const subCategory = trimText(post.subCategory)
   const category = trimText(post.category)
-  if (activity.subCategory && subCategory === activity.subCategory) return true
-  return category === activity.category
+  if (activity.subCategory) return category === activity.category && subCategory === activity.subCategory
+  return category === activity.category && !subCategory
 }
 
 function postWeight(item, now) {

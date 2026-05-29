@@ -234,6 +234,49 @@ function createPost(payload) {
     .then((res) => normalizePost((res && res.post) || {}))
 }
 
+function buildSmartHistoryPosts(posts) {
+  return (Array.isArray(posts) ? posts : []).slice(0, 12).map((post) => ({
+    title: post.title || '',
+    description: post.description || '',
+    category: post.category || '',
+    subCategory: post.subCategory || '',
+    timeInfo: post.timeInfo || { mode: 'range', days: 7, fixedTime: '' },
+    address: post.address || '',
+    coords: post.coords || null,
+    maxCount: safeNumber(post.maxCount, 2),
+    createdAt: safeNumber(post.createdAt, 0),
+  }))
+}
+
+function buildSmartCurrentLocation(location) {
+  if (!location) return null
+  const latitude = safeNumber(location.latitude, NaN)
+  const longitude = safeNumber(location.longitude, NaN)
+  return {
+    address: location.address || location.resolvedAddress || location.cachedAddress || '',
+    latitude: Number.isFinite(latitude) ? latitude : 0,
+    longitude: Number.isFinite(longitude) ? longitude : 0,
+  }
+}
+
+function generateSmartPostDraft(input, options) {
+  const opts = options || {}
+  const history = opts.history || {}
+  return request({
+    url: '/posts/smart-draft',
+    method: 'POST',
+    timeout: 25000,
+    data: {
+      input: input || '',
+      currentLocation: buildSmartCurrentLocation(opts.currentLocation),
+      history: {
+        initiatedPosts: buildSmartHistoryPosts(history.initiatedPosts),
+        joinedPosts: buildSmartHistoryPosts(history.joinedPosts),
+      },
+    },
+  }).then((res) => res || {})
+}
+
 function updatePost(postId, payload) {
   return request({ url: '/posts/' + encodeURIComponent(postId || ''), method: 'PUT', data: payload || {} })
     .then((res) => normalizePost((res && res.post) || {}))
@@ -327,6 +370,7 @@ module.exports = {
   listPosts,
   getPostDetail,
   createPost,
+  generateSmartPostDraft,
   updatePost,
   joinPost,
   cancelParticipation,

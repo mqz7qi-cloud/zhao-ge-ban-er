@@ -109,30 +109,6 @@
   font-weight: 700;
 }
 
-.time-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20rpx;
-  margin-bottom: 18rpx;
-}
-
-.time-section-head .section-title {
-  margin-bottom: 0;
-}
-
-.invite-calendar-entry {
-  flex-shrink: 0;
-  height: 58rpx;
-  line-height: 58rpx;
-  padding: 0 22rpx;
-  border-radius: 999rpx;
-  color: #356dff;
-  background: #eef4ff;
-  font-size: 23rpx;
-  font-weight: 800;
-}
-
 .field-input {
   width: 100%;
   height: 80rpx;
@@ -452,11 +428,59 @@
   padding-bottom: 28rpx;
 }
 
+.invite-calendar-card {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 20rpx;
+  border: 1rpx solid rgba(164, 187, 236, 0.62);
+  border-radius: 18rpx;
+  background: linear-gradient(135deg, rgba(53, 109, 255, 0.08), rgba(87, 197, 255, 0.06));
+}
+
+.invite-calendar-icon {
+  flex-shrink: 0;
+  width: 72rpx;
+  height: 72rpx;
+  line-height: 72rpx;
+  border-radius: 18rpx;
+  background: #fff;
+  color: #356dff;
+  font-size: 22rpx;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 10rpx 20rpx rgba(53, 109, 255, 0.12);
+}
+
+.invite-calendar-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.invite-calendar-title {
+  color: #172033;
+  font-size: 28rpx;
+  font-weight: 800;
+}
+
+.invite-calendar-desc {
+  margin-top: 6rpx;
+  color: #667792;
+  font-size: 23rpx;
+  line-height: 1.4;
+}
+
+.invite-calendar-arrow {
+  flex-shrink: 0;
+  color: #91a3c8;
+  font-size: 36rpx;
+}
+
 .invite-summary {
   display: flex;
   align-items: center;
   gap: 20rpx;
-  padding: 18rpx 0 4rpx;
+  padding: 22rpx 0 4rpx;
 }
 
 .invite-summary__copy {

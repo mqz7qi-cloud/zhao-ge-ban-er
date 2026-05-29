@@ -99,6 +99,7 @@ func NewRouter(db *gorm.DB) *gin.Engine {
 			authed.POST("/invitations/:id/accept", s.AcceptInvitation)
 			authed.POST("/invitations/:id/reject", s.RejectInvitation)
 			authed.POST("/invitations/:id/cancel", s.CancelInvitation)
+			authed.POST("/posts/smart-draft", s.SmartPostDraft)
 			authed.POST("/posts", s.CreatePost)
 			authed.PUT("/posts/:id", s.UpdatePost)
 			authed.POST("/posts/:id/join", s.JoinPost)

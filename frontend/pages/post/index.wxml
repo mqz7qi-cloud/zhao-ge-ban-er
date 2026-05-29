@@ -61,10 +61,7 @@
     </view>
 
     <view class="section">
-      <view class="time-section-head">
-        <view class="section-title">活动时间</view>
-        <button class="btn-small invite-calendar-entry" bindtap="onInviteCalendarOpen">日历找人</button>
-      </view>
+      <view class="section-title">活动时间</view>
       <radio-group class="radio-group" bindchange="onTimeModeChange">
         <label class="radio-item"><radio value="range" checked="{{timeMode === 'range'}}" /><text>最近几天内</text></label>
         <label class="radio-item"><radio value="fixed" checked="{{timeMode === 'fixed'}}" /><text>固定时间</text></label>
@@ -136,6 +133,14 @@
 
     <view class="section invite-section">
       <view class="section-title">邀请成员</view>
+      <view class="invite-calendar-card" bindtap="onInviteCalendarOpen">
+        <view class="invite-calendar-icon">日历</view>
+        <view class="invite-calendar-copy">
+          <view class="invite-calendar-title">按日历找人</view>
+          <view class="invite-calendar-desc">根据时间、地点和活动偏好推荐更合适的候选人。</view>
+        </view>
+        <view class="invite-calendar-arrow">></view>
+      </view>
       <view class="invite-summary">
         <view class="invite-summary__copy">
           <view wx:if="{{selectedInvitees.length}}" class="invite-summary__title">已选择 {{selectedInvitees.length}} 人</view>
