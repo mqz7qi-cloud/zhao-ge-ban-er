@@ -110,6 +110,12 @@ func RunFull(db *gorm.DB, opt FullOptions) (Result, error) {
 			return Result{}, fmt.Errorf("create participants: %w", err)
 		}
 	}
+	invitations := buildSeedInvitations(posts, participants, normalUsers, now)
+	if len(invitations) > 0 {
+		if err := db.CreateInBatches(invitations, 200).Error; err != nil {
+			return Result{}, fmt.Errorf("create invitations: %w", err)
+		}
+	}
 	if len(messages) > 0 {
 		if err := db.CreateInBatches(messages, 200).Error; err != nil {
 			return Result{}, fmt.Errorf("create messages: %w", err)
@@ -157,6 +163,7 @@ func RunFull(db *gorm.DB, opt FullOptions) (Result, error) {
 		BehaviorProfiles: len(behaviorProfiles),
 		Posts:            len(posts),
 		Participants:     len(participants),
+		Invitations:      len(invitations),
 		Messages:         len(messages),
 		Reviews:          len(reviews),
 		Exposures:        len(exposures),
@@ -689,6 +696,9 @@ func clearAllBusinessTables(db *gorm.DB) error {
 	}
 	if err := db.Where("1 = 1").Delete(&model.ChatMessage{}).Error; err != nil {
 		return fmt.Errorf("clear chat_messages: %w", err)
+	}
+	if err := db.Where("1 = 1").Delete(&model.PostInvitation{}).Error; err != nil {
+		return fmt.Errorf("clear post_invitations: %w", err)
 	}
 	if err := db.Where("1 = 1").Delete(&model.PostParticipant{}).Error; err != nil {
 		return fmt.Errorf("clear post_participants: %w", err)

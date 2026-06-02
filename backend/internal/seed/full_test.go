@@ -102,4 +102,23 @@ func TestRunFullSeed(t *testing.T) {
 	if clickCount < 1500 {
 		t.Fatalf("full seed should create enough clicks, got=%d", clickCount)
 	}
+
+	var acceptedInvitations int64
+	var pendingInvitations int64
+	var rejectedInvitations int64
+	if err := db.Model(&model.PostInvitation{}).Where("status = ?", model.InvitationStatusAccepted).Count(&acceptedInvitations).Error; err != nil {
+		t.Fatalf("count accepted invitations failed: %v", err)
+	}
+	if err := db.Model(&model.PostInvitation{}).Where("status = ?", model.InvitationStatusPending).Count(&pendingInvitations).Error; err != nil {
+		t.Fatalf("count pending invitations failed: %v", err)
+	}
+	if err := db.Model(&model.PostInvitation{}).Where("status = ?", model.InvitationStatusRejected).Count(&rejectedInvitations).Error; err != nil {
+		t.Fatalf("count rejected invitations failed: %v", err)
+	}
+	if acceptedInvitations == 0 || pendingInvitations == 0 || rejectedInvitations == 0 {
+		t.Fatalf("full seed should create mixed invitation statuses, accepted=%d pending=%d rejected=%d", acceptedInvitations, pendingInvitations, rejectedInvitations)
+	}
+	if acceptedInvitations < pendingInvitations || pendingInvitations < rejectedInvitations {
+		t.Fatalf("invitation status ratio should roughly follow accepted:pending:rejected, accepted=%d pending=%d rejected=%d", acceptedInvitations, pendingInvitations, rejectedInvitations)
+	}
 }
